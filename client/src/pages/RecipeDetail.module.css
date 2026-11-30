@@ -1,0 +1,108 @@
+.hero {
+  background: var(--green-700);
+  color: var(--white);
+  padding: 20px 20px 28px;
+  border-radius: 0 0 28px 28px;
+  position: relative;
+}
+.back {
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .15);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  line-height: 1;
+  text-decoration: none;
+}
+.heroEmoji {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .15);
+  display: grid;
+  place-items: center;
+  font-size: 2.6rem;
+  margin: 12px auto 14px;
+}
+.hero h1 { font-size: 1.4rem; font-weight: 700; text-align: center; }
+.hero p { opacity: .85; font-size: .88rem; text-align: center; margin-top: 4px; }
+.heroMeta {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 14px;
+  font-size: .82rem;
+  opacity: .95;
+}
+
+.body { padding: 16px; display: flex; flex-direction: column; gap: 22px; }
+
+.macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.macro {
+  background: var(--white);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 14px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.macroLabel { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.macroValue { font-size: 1.2rem; font-weight: 700; color: var(--green-700); }
+
+.sectionTitle { font-size: 1.05rem; margin-bottom: 10px; }
+
+.ingList { display: flex; flex-direction: column; gap: 8px; }
+.ingRow {
+  background: var(--white);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  font-size: .92rem;
+}
+
+.addAllBtn {
+  margin-top: 12px;
+  width: 100%;
+  background: var(--green-600);
+  color: var(--white);
+  border: none;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: .9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comingSoon {
+  background: var(--white);
+  border: 1px dashed var(--green-500);
+  border-radius: 14px;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.badge {
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--green-700);
+  background: var(--green-100);
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+.comingSoon p { color: var(--muted); font-size: .88rem; line-height: 1.5; }
+
+.missing { padding: 60px 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+.missing a { color: var(--green-700); font-weight: 600; }

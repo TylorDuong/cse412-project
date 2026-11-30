@@ -1,0 +1,168 @@
+.header {
+  background: var(--green-700);
+  color: var(--white);
+  padding: 22px 20px 64px;
+  border-radius: 0 0 28px 28px;
+}
+.topRow { display: flex; justify-content: space-between; align-items: center; }
+.brand {
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: .3px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.brandDot {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--green-700);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+}
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--green-500);
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  border: 2px solid rgba(255, 255, 255, .5);
+}
+.greeting { margin-top: 18px; }
+.greeting h1 { font-size: 1.45rem; font-weight: 700; }
+.greeting p { opacity: .85; font-size: .92rem; margin-top: 4px; }
+
+.searchWrap { margin: -40px 16px 0; position: relative; }
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--white);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+  color: var(--muted);
+}
+.search svg { flex-shrink: 0; }
+.search input {
+  border: none;
+  outline: none;
+  font-size: 1rem;
+  width: 100%;
+  color: var(--ink);
+  background: transparent;
+}
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px; }
+.stat {
+  background: var(--white);
+  border-radius: 14px;
+  padding: 12px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+.num { font-size: 1.3rem; font-weight: 700; color: var(--green-700); }
+.lbl { font-size: .75rem; color: var(--muted); margin-top: 2px; }
+
+.tabs {
+  display: flex;
+  background: var(--green-100);
+  border-radius: 999px;
+  padding: 4px;
+  margin: 4px 16px 12px;
+}
+.tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 10px;
+  border-radius: 999px;
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--green-700);
+  cursor: pointer;
+}
+.tab.active { background: var(--green-700); color: var(--white); }
+
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 16px 12px;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  white-space: nowrap;
+  border: 1.5px solid var(--green-600);
+  background: var(--white);
+  color: var(--green-700);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chipActive { background: var(--green-600); color: var(--white); }
+
+.sectionTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 4px 16px 10px;
+}
+.sectionTitle h2 { font-size: 1.05rem; }
+.sectionTitle span { font-size: .85rem; color: var(--muted); }
+
+.list { display: flex; flex-direction: column; gap: 12px; padding: 0 16px; }
+
+.ing {
+  background: var(--white);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ingIcon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--green-100);
+  display: grid;
+  place-items: center;
+  font-size: 1.4rem;
+}
+.ingInfo { flex: 1; }
+.ingInfo h3 { font-size: .98rem; }
+.ingInfo p { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+.badge { font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.have { background: var(--green-100); color: var(--green-700); }
+.need { background: #fff; color: var(--green-700); border: 1.5px dashed var(--green-500); }
+
+.empty { text-align: center; color: var(--muted); padding: 30px 0; font-size: .9rem; }
+
+.plannerLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px;
+  padding: 14px 16px;
+  width: calc(100% - 32px);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--green-700);
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.plannerLink span:first-of-type { flex: 1; text-align: left; }
+.plannerArrow { font-size: 1.3rem; color: var(--muted); }
