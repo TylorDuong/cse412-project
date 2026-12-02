@@ -74,3 +74,12 @@ CREATE TABLE IF NOT EXISTS shopping_list_products (
 -- GRANT CONNECT ON DATABASE culinary TO culinary_ro;
 -- GRANT USAGE ON SCHEMA public TO culinary_ro;
 -- GRANT SELECT ON ALL TABLES IN SCHEMA public TO culinary_ro;
+
+-- Indexes for efficient recipe searches
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX IF NOT EXISTS recipes_title_trgm_idx
+ON recipes USING GIN (title gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS recipes_title_order_idx
+ON recipes (title, id);

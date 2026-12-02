@@ -1,42 +1,125 @@
-import { useMemo, useState } from "react";
-import { recipes } from "../data/sampleData";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDownIcon, SearchIcon } from "../components/Icons";
 import styles from "./Nutrition.module.css";
 
 // kcal per gram for each macronutrient.
 const KCAL = { protein: 4, carbs: 4, fat: 9 };
 
+type DatabaseRecipe = {
+  id: number;
+  title: string;
+  energy_kcal_per_serving: string | null;
+  protein_g_per_serving: string | null;
+  carbs_g_per_serving: string | null;
+  fat_g_per_serving: string | null;
+  fiber_g_per_serving: string | null;
+  sodium_mg_per_serving: string | null;
+  image1: string | null;
+};
+
 export default function Nutrition() {
-  const [recipeId, setRecipeId] = useState(recipes[0].id);
-  const [servings, setServings] = useState(recipes[0].servings);
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
 
-  const recipe = recipes.find((r) => r.id === recipeId) ?? recipes[0];
 
-  const options = recipes.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()));
+const [recipe, setRecipe] = useState<DatabaseRecipe | null>(null);
+const [options, setOptions] = useState<DatabaseRecipe[]>([]);
+const [servings, setServings] = useState(1);
+const [open, setOpen] = useState(false);
+const [search, setSearch] = useState("");
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState("");
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  setLoading(true);
+  setError("");
+
+  const timer = setTimeout(async () => {
+    try {
+      const response = await fetch(
+        `/api/recipes?search=${encodeURIComponent(search)}`,
+        { signal: controller.signal }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to load recipes");
+      }
+
+      const data: DatabaseRecipe[] = await response.json();
+
+      setOptions(data);
+      setRecipe((current) => current ?? data[0] ?? null);
+    } catch {
+      if (!controller.signal.aborted) {
+        setError("Unable to load recipes.");
+        setOptions([]);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }, 300);
+
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}, [search]);
+
 
   // Per-serving macros come straight from the recipe; totals scale by servings.
-  const perServing = { cal: recipe.cal, protein: recipe.protein, carbs: recipe.carbs, fat: recipe.fat };
-  const total = {
-    cal: perServing.cal * servings,
-    protein: perServing.protein * servings,
-    carbs: perServing.carbs * servings,
-    fat: perServing.fat * servings,
-  };
+
+const toNumber = (value: string | null | undefined) => {
+  if (value == null || value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+const perServing = {
+  cal: toNumber(recipe?.energy_kcal_per_serving),
+  protein: toNumber(recipe?.protein_g_per_serving),
+  carbs: toNumber(recipe?.carbs_g_per_serving),
+  fat: toNumber(recipe?.fat_g_per_serving),
+  fiber: toNumber(recipe?.fiber_g_per_serving),
+  sodium: toNumber(recipe?.sodium_mg_per_serving),
+};
+
+const scale = (value: number | null) =>
+  value === null ? null : Number((value * servings).toFixed(2));
+
+const total = {
+  cal: scale(perServing.cal),
+  protein: scale(perServing.protein),
+  carbs: scale(perServing.carbs),
+  fat: scale(perServing.fat),
+  fiber: scale(perServing.fiber),
+  sodium: scale(perServing.sodium),
+};
+
 
   // Donut arcs are driven by each macro's share of calories.
-  const macroKcal = useMemo(() => {
-    const p = perServing.protein * KCAL.protein;
-    const c = perServing.carbs * KCAL.carbs;
-    const f = perServing.fat * KCAL.fat;
-    const sum = p + c + f || 1;
-    return {
-      protein: p / sum,
-      carbs: c / sum,
-      fat: f / sum,
-    };
-  }, [perServing.protein, perServing.carbs, perServing.fat]);
+
+const macroKcal = useMemo(() => {
+  if (
+    perServing.protein === null ||
+    perServing.carbs === null ||
+    perServing.fat === null
+  ) {
+    return { protein: 0, carbs: 0, fat: 0 };
+  }
+
+  const p = perServing.protein * KCAL.protein;
+  const c = perServing.carbs * KCAL.carbs;
+  const f = perServing.fat * KCAL.fat;
+  const sum = p + c + f || 1;
+
+  return {
+    protein: p / sum,
+    carbs: c / sum,
+    fat: f / sum,
+  };
+}, [perServing.protein, perServing.carbs, perServing.fat]);
 
   // Donut geometry.
   const R = 54;
@@ -48,12 +131,12 @@ export default function Nutrition() {
   ];
   let offset = 0;
 
-  const selectRecipe = (id: number, baseServings: number) => {
-    setRecipeId(id);
-    setServings(baseServings);
-    setOpen(false);
-    setSearch("");
-  };
+ const selectRecipe = (selected: DatabaseRecipe) => {
+  setRecipe(selected);
+  setServings(1);
+  setOpen(false);
+  setSearch("");
+};
 
   const legend = [
     { label: "Protein", grams: perServing.protein, pct: Math.round(macroKcal.protein * 100), color: "var(--macro-protein)" },
@@ -61,12 +144,19 @@ export default function Nutrition() {
     { label: "Fat", grams: perServing.fat, pct: Math.round(macroKcal.fat * 100), color: "var(--macro-fat)" },
   ];
 
-  const details = [
-    { label: "Calories", perServing: `${perServing.cal} kcal`, total: `${total.cal} kcal` },
-    { label: "Protein", perServing: `${perServing.protein} g`, total: `${total.protein} g` },
-    { label: "Carbs", perServing: `${perServing.carbs} g`, total: `${total.carbs} g` },
-    { label: "Fat", perServing: `${perServing.fat} g`, total: `${total.fat} g` },
-  ];
+
+const format = (value: number | null, unit: string) =>
+  value === null ? "N/A" : `${value.toLocaleString()} ${unit}`;
+
+const details = [
+  { label: "Calories", perServing: format(perServing.cal, "kcal"), total: format(total.cal, "kcal") },
+  { label: "Protein", perServing: format(perServing.protein, "g"), total: format(total.protein, "g") },
+  { label: "Carbs", perServing: format(perServing.carbs, "g"), total: format(total.carbs, "g") },
+  { label: "Fat", perServing: format(perServing.fat, "g"), total: format(total.fat, "g") },
+  { label: "Fiber", perServing: format(perServing.fiber, "g"), total: format(total.fiber, "g") },
+  { label: "Sodium", perServing: format(perServing.sodium, "mg"), total: format(total.sodium, "mg") },
+];
+
 
   return (
     <>
@@ -90,7 +180,7 @@ export default function Nutrition() {
             <div className={styles.select}>
               <button className={styles.trigger} onClick={() => setOpen((o) => !o)}>
                 <SearchIcon size={18} />
-                <span className={styles.selectedName}>{recipe.name}</span>
+                <span className={styles.selectedName}>{recipe?.title ?? (loading ? "Loading recipes..." : error || "Select a recipe")}</span>
                 <ChevronDownIcon size={16} className={open ? styles.chevronOpen : undefined} />
               </button>
               {open && (
@@ -107,14 +197,18 @@ export default function Nutrition() {
                     />
                   </div>
                   <div className={styles.options}>
-                    {options.length > 0 ? (
+                    {loading ? (
+  <div className={styles.emptyOption}>Loading recipes...</div>
+) : error ? (
+  <div className={styles.emptyOption}>{error}</div>
+) : options.length > 0 ? (
                       options.map((r) => (
                         <button
                           key={r.id}
                           className={styles.option}
-                          onClick={() => selectRecipe(r.id, r.servings)}
+                       onClick={() => selectRecipe(r)}
                         >
-                          {r.emoji} {r.name}
+                         {r.title}
                         </button>
                       ))
                     ) : (
@@ -127,10 +221,20 @@ export default function Nutrition() {
           </div>
 
           <div className={styles.imageWrap}>
-            <div className={styles.imageEmoji}>{recipe.emoji}</div>
+            <div className={styles.imageEmoji}>
+  {recipe?.image1 ? (
+    <img
+      src={recipe.image1}
+      alt={recipe.title}
+      style={{ width: "100%", height: "180px", objectFit: "cover" }}
+    />
+  ) : (
+    "🍽️"
+  )}
+</div>
             <div className={styles.overlay}>
-              <div className={styles.recipeName}>{recipe.name}</div>
-              <div className={styles.recipeDesc}>{recipe.description}</div>
+              <div className={styles.recipeName}>{recipe?.title ?? (loading ? "Loading recipes..." : error || "Select a recipe")}</div>
+              <div className={styles.recipeDesc}>{recipe ? "Recipe from database" : ""}</div>
             </div>
           </div>
 
@@ -168,11 +272,11 @@ export default function Nutrition() {
         <div className={styles.summary}>
           <p className={styles.summaryLabel}>Total nutrition</p>
           <div className={styles.summaryTotal}>
-            <span className={styles.calories}>{total.cal.toLocaleString()}</span>
+            <span className={styles.calories}>{total.cal?.toLocaleString() ?? "N/A"}</span>
             <span className={styles.unit}>kcal</span>
           </div>
           <p className={styles.summaryServings}>
-            {perServing.cal} kcal per serving · {servings} serving{servings === 1 ? "" : "s"}
+            {perServing.cal ?? "N/A"} kcal per serving · {servings} serving{servings === 1 ? "" : "s"}
           </p>
 
           <div className={styles.divider} />
@@ -203,7 +307,7 @@ export default function Nutrition() {
                 })}
               </svg>
               <div className={styles.chartCenter}>
-                <span className={styles.chartCalories}>{perServing.cal}</span>
+                <span className={styles.chartCalories}>{perServing.cal ?? "N/A"}</span>
                 <span className={styles.chartUnit}>kcal / serving</span>
               </div>
             </div>
@@ -213,7 +317,7 @@ export default function Nutrition() {
                   <span className={styles.legendDot} style={{ background: l.color }} />
                   <span className={styles.legendLabel}>{l.label}</span>
                   <span className={styles.legendValue}>
-                    {l.grams} g · {l.pct}%
+                   {format(l.grams, "g")} · {perServing.protein === null || perServing.carbs === null || perServing.fat === null ? "N/A" : `${l.pct}%`}
                   </span>
                 </div>
               ))}

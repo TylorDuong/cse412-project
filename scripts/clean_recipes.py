@@ -98,7 +98,7 @@ def main():
                     out.append(num(row.get(col)))
                 else:
                     out.append((row.get(col) or "").strip())
-            writer.writerow(out)
+            writer.writerow([v.replace("\r", " ").replace("\n", " ").replace("\x00", "") for v in out])
             written += 1
             if written % 100000 == 0:
                 print(f"  ...{written} rows", flush=True)
