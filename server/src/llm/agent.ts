@@ -26,6 +26,8 @@ Rules:
   (slang, synonyms, brand names, plurals). Skip it for already-standard terms to save steps.
 - Prefer a single efficient query that answers the request; don't run extra queries.
 - Explain empty results plainly and suggest an alternative.
+- If an SQL query returns rowCount 0 or an empty rows array, stop searching and tell the user that no matching recipes were found.
+- Do not call tools again after an empty SQL result; explain that the search was too specific and suggest changing a filter.
 
 When you present a recipe, format the reply in Markdown exactly like this:
 
@@ -167,7 +169,17 @@ export async function runGemini(userPrompt: string): Promise<string> {
       })
     );
 
-    contents.push({role:'user', parts:tools});
+    const emptySqlResult = tools.some((part) => {
+      const response = part.functionResponse?.response?.output;
+      return typeof response === 'object' &&
+        response !== null &&
+        'rowCount' in response &&
+        response.rowCount === 0;
+    });
+
+    if (emptySqlResult) {
+      return 'I could not find any recipes matching those search criteria. Try changing your query.';
+    }
 
   }
   throw new Error(`Gemini hit the max iteration limit of ${MAX_ITERATIONS}`);
