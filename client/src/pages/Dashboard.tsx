@@ -49,7 +49,7 @@ export default function Dashboard() {
     else if (filter === "Can make now") items = items.filter(canMakeWithLivePantry);
     else if (filter !== "All") items = items.filter((r) => r.tags.includes(filter));
     return items;
-  }, [query, filter]);
+  }, [query, filter, pantrySet]);
 
   const filteredIngredients = useMemo(() => {
     const q = query.toLowerCase();

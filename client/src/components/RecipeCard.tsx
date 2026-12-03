@@ -1,15 +1,33 @@
 import { useNavigate } from "react-router-dom";
 import type { Recipe } from "../types";
-import { canMake, missingFor } from "../data/sampleData";
+import { ingredients } from "../data/sampleData";
 import { useShoppingList } from "../state/ShoppingListContext";
+import { usePantry } from "../state/PantryContext";
 import styles from "./RecipeCard.module.css";
 
 export default function RecipeCard({ recipe }: { recipe: Recipe }) {
   const navigate = useNavigate();
   const { addItem, isOnList } = useShoppingList();
+  const { items: pantryItems } = usePantry();
 
-  const makeable = canMake(recipe);
-  const missing = missingFor(recipe);
+  const pantrySet = new Set(
+    pantryItems.map((item) => item.toLowerCase().trim()).filter(Boolean),
+  );
+
+  const trackedIngredients = new Set(
+    ingredients.map((ingredient) => ingredient.name.toLowerCase().trim()),
+  );
+
+  const missing = recipe.ingredients.filter((ingredient) => {
+    const normalized = ingredient.toLowerCase().trim();
+    return trackedIngredients.has(normalized) && !pantrySet.has(normalized);
+  });
+
+  const makeable = recipe.ingredients.every((ingredient) => {
+    const normalized = ingredient.toLowerCase().trim();
+    return !trackedIngredients.has(normalized) || pantrySet.has(normalized);
+  });
+
   const allMissingOnList = missing.length > 0 && missing.every(isOnList);
 
   const addMissing = (e: React.MouseEvent) => {
