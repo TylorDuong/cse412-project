@@ -190,25 +190,8 @@ export async function runAssistant(userPrompt: string, history: Array<{ role: 'u
     const toolResults: Content['parts'] = await Promise.all(
       calls.map(async (call) => {
         const handler = call.name ? getTools[call.name] : undefined;
-<<<<<<< Updated upstream
-
-        let output: unknown;
-        if (handler) {
-          try {
-            output = await handler(call.args ?? {});
-          } catch (error) {
-            output = {
-              error: error instanceof Error ? error.message : 'The tool request failed.'
-            };
-          }
-        } else {
-          output = {error: `This is an unknown tool - ${call.name}`};
-        }
-
-=======
         console.log(`[chat] iter ${iters}/${MAX_ITERATIONS} tool=${call.name} args=${JSON.stringify(call.args)}`);
         const output = handler ? await handler(call.args ?? {}) : {error: `This is an unknown tool - ${call.name}`};
->>>>>>> Stashed changes
         return {
           functionResponse: {
             id: call.id, name: call.name, response: {output}
@@ -233,14 +216,11 @@ export async function runAssistant(userPrompt: string, history: Array<{ role: 'u
     contents.push({role: 'user', parts: toolResults});
   }
 
-<<<<<<< Updated upstream
-  throw new Error(`Gemini hit the max iteration limit of ${MAX_ITERATIONS}`);
-=======
   // Out of tool-rounds: instead of throwing a raw error at the user, make one
   // final call with NO tools so the model is forced to answer in text using
   // whatever it has already gathered.
   console.warn(`[chat] hit max iterations (${MAX_ITERATIONS}); forcing a final answer without tools`);
-  const final = await aiSDK.models.generateContent({
+  const final = await gemini.models.generateContent({
     model,
     contents: [
       ...contents,
@@ -253,5 +233,4 @@ export async function runAssistant(userPrompt: string, history: Array<{ role: 'u
   });
   if (final.text) return final.text.trim();
   return "I couldn't find a matching recipe for that. Try rephrasing — for example, name a single main ingredient or a calorie limit.";
->>>>>>> Stashed changes
 }

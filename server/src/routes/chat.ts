@@ -39,10 +39,6 @@ router.post('/', async (req, resp) => {
     resp.json({response});
   } catch (error) {
     console.error('Chat request failed:', error);
-<<<<<<< Updated upstream
-    const message = error instanceof Error ? error.message : 'The chat request failed.';
-    resp.status(500).json({error: message});
-=======
 
     const raw = error instanceof Error ? error.message : 'The chat request failed.';
 
@@ -55,7 +51,6 @@ router.post('/', async (req, resp) => {
     }
 
     resp.status(500).json({error: raw});
->>>>>>> Stashed changes
   }
 });
 
