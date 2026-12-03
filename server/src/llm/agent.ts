@@ -159,14 +159,18 @@ const getTools: Record<string, (args: any) => Promise<unknown>> = {
   }
 };
 
-export async function runGemini(userPrompt: string): Promise<string> {
+export async function runGemini(userPrompt: string, history: Array<{ role: 'user' | 'bot'; text: string }> = [],): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The Gemini API key is missing! :(");
 
   const aiSDK = new GoogleGenAI({apiKey: key});
   const model = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
   const systemInstruction = `${BASE_PROMPT}\n\n${await getSchemaText()}`;
-  const contents: Content[] = [{role:'user', parts: [{text: userPrompt}]}];
+  const contents: Content[] = history.map((entry) => ({
+    role: entry.role === 'bot' ? 'model' : 'user',
+    parts: [{text: entry.text}],
+  }));
+  contents.push({ role: 'user', parts: [{ text: userPrompt }] });
   let iters = 0;
 
   while (iters < MAX_ITERATIONS) {

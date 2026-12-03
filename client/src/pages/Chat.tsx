@@ -6,6 +6,20 @@ import { useShoppingList } from "../state/ShoppingListContext";
 import { MicIcon, RecipeBookIcon, SendIcon } from "../components/Icons";
 import styles from "./Chat.module.css";
 
+const CHAT_STORAGE_KEY = "culinary-chat-history";
+
+function loadStoredMessages(): ChatMessage[] {
+  try {
+    const stored = localStorage.getItem(CHAT_STORAGE_KEY);
+    if (!stored) return initialMessages;
+
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : initialMessages;
+  } catch {
+    return initialMessages;
+  }
+}
+
 const suggestions = [
   "What can I make with my pantry?",
   "Find me a salmon recipe",
@@ -26,11 +40,16 @@ let nextId = 2;
 export default function Chat() {
   const navigate = useNavigate();
   const {addItem, refreshItems} = useShoppingList();
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [messages, setMessages] = useState<ChatMessage[]>(loadStoredMessages);
   const [input, setInput] = useState("");
   const messagesRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages));
+
+    const maxId = messages.reduce((highest, message) => Math.max(highest, message.id), 1);
+    nextId = Math.max(nextId, maxId + 1);
+
     const el = messagesRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
@@ -43,10 +62,14 @@ export default function Chat() {
 
     // Send the user's msg to Gemini and send back the response
     try {
+      const history = messages
+        .slice(-20)
+        .map((message) => ({role: message.role, text: message.text}));
+
       const resp = await fetch("/api/chat", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({message: trimmed}),
+        body: JSON.stringify({message: trimmed, history}),
       });
 
       const data = await resp.json();

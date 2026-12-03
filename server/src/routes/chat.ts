@@ -20,13 +20,25 @@ router.post('/', async (req, resp) => {
     return;
   }
 
+  const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
+  const history = rawHistory
+    .filter((entry: unknown) => {
+      if (!entry || typeof entry !== 'object') return false;
+      const item = entry as { role?: unknown; text?: unknown };
+      return (item.role === 'user' || item.role === 'bot') && typeof item.text === 'string';
+    })
+    .slice(-20)
+    .map((entry: {role: 'user' | 'bot'; text: string}) => ({
+      role: entry.role,
+      text: entry.text.slice(0, 2000),
+    }));
+
   // Actually send the message to gemini and return the message it sends back
   try {
-    const response = await runGemini(message);
+    const response = await runGemini(message, history);
     resp.json({response});
   } catch (error) {
     console.error('Chat request failed:', error);
-
     const message = error instanceof Error ? error.message : 'The chat request failed.';
     resp.status(500).json({error: message});
   }
