@@ -2,9 +2,9 @@
 // "Add to list" buttons write here, and the List page reads/edits it.
 // Backed by the server (/api/shopping-list) so every change persists to Postgres.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
-import type { ShopItem } from "../types";
+import {createContext, useCallback, useContext, useEffect, useMemo, useState} from "react";
+import type {ReactNode} from "react";
+import type {ShopItem} from "../types";
 
 interface ShoppingListValue {
   items: ShopItem[];
@@ -18,7 +18,7 @@ interface ShoppingListValue {
 
 const ShoppingListContext = createContext<ShoppingListValue | null>(null);
 
-// Server rows use { added_for, checked }; the UI type uses { from, done }.
+// Convert the backend column names ({ added_for, checked }) to what our UI expects ({ from, done })
 type ServerItem = { id: number; name: string; added_for: string; checked: boolean };
 const toShopItem = (r: ServerItem): ShopItem => ({
   id: r.id,
@@ -27,80 +27,86 @@ const toShopItem = (r: ServerItem): ShopItem => ({
   done: r.checked,
 });
 
+// Small helper so we dont have to repeat fetch + error handling in every function
+async function sendRequest(url: string, options?: RequestInit) {
+  const resp = await fetch(url, options).catch(() => null);
+  if (!resp || !resp.ok) return null;
+  return resp.json().catch(() => null);
+}
+
 export function ShoppingListProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ShopItem[]>([]);
 
+  // Fetch the saved shopping list from Postgres so the UI has the latest items
   const refreshItems = useCallback(async () => {
-    try {
-      const response = await fetch("/api/shopping-list");
-      if (!response.ok) return;
-      const rows: ServerItem[] = await response.json();
-      setItems(rows.map(toShopItem));
-    } catch {
-      // Leave the current list in place if the refresh fails.
-    }
+    const rows: ServerItem[] | null = await sendRequest("/api/shopping-list");
+    if (rows) setItems(rows.map(toShopItem));
   }, []);
 
-  // Load the persisted list once on mount.
+  // Load the saved list when the page first mounts
   useEffect(() => {
     void refreshItems();
   }, [refreshItems]);
 
+  // Helper to check if an ingredient is already on the shopping list (case-insensitive)
   const isOnList = useCallback(
     (name: string) => items.some((s) => s.name.toLowerCase() === name.toLowerCase()),
     [items],
   );
 
+  // Add a new item to the backend list as long as its not empty or already added
   const addItem = useCallback(
-    (name: string, from = "") => {
+    async (name: string, from = "") => {
       const trimmed = name.trim();
-      if (!trimmed) return;
+      if (!trimmed) return; // dont add blank items
       if (items.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())) return;
-      fetch("/api/shopping-list", {
+
+      const row: ServerItem | null = await sendRequest("/api/shopping-list", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed, added_for: from }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((row: ServerItem | null) => {
-          if (!row) return;
-          setItems((prev) =>
-            prev.some((s) => s.id === row.id) ? prev : [...prev, toShopItem(row)],
-          );
-        })
-        .catch(() => {});
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: trimmed, added_for: from}),
+      });
+
+      if (!row) return;
+      setItems((prev) =>
+        prev.some((s) => s.id === row.id) ? prev : [...prev, toShopItem(row)],
+      );
     },
     [items],
   );
 
+  // Flip the checkmark right away in the UI and update it on the server too
   const toggleItem = useCallback(
-    (id: number) => {
+    async (id: number) => {
       const current = items.find((s) => s.id === id);
       if (!current) return;
       const next = !current.done;
-      // Optimistic update, reconciled with the server response.
-      setItems((prev) => prev.map((s) => (s.id === id ? { ...s, done: next } : s)));
-      fetch(`/api/shopping-list/${id}`, {
+
+      setItems((prev) => prev.map((s) => (s.id === id ? {...s, done: next} : s)));
+
+      await sendRequest(`/api/shopping-list/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checked: next }),
-      }).catch(() => {});
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({checked: next}),
+      });
     },
     [items],
   );
 
-  const removeItem = useCallback((id: number) => {
+  // Delete an item from the UI immediately and tell the backend to remove it
+  const removeItem = useCallback(async (id: number) => {
     setItems((prev) => prev.filter((s) => s.id !== id));
-    fetch(`/api/shopping-list/${id}`, { method: "DELETE" }).catch(() => {});
+    await sendRequest(`/api/shopping-list/${id}`, {method: "DELETE"});
   }, []);
 
-  const clearDone = useCallback(() => {
+  // Wipe all checked-off items from the UI and backend at once
+  const clearDone = useCallback(async () => {
     setItems((prev) => prev.filter((s) => !s.done));
-    fetch("/api/shopping-list/clear-checked", { method: "POST" }).catch(() => {});
+    await sendRequest("/api/shopping-list/clear-checked", {method: "POST"});
   }, []);
 
   const value = useMemo(
-    () => ({ items, refreshItems, addItem, toggleItem, removeItem, clearDone, isOnList }),
+    () => ({items, refreshItems, addItem, toggleItem, removeItem, clearDone, isOnList}),
     [items, refreshItems, addItem, toggleItem, removeItem, clearDone, isOnList],
   );
 
@@ -109,6 +115,6 @@ export function ShoppingListProvider({ children }: { children: ReactNode }) {
 
 export function useShoppingList(): ShoppingListValue {
   const ctx = useContext(ShoppingListContext);
-  if (!ctx) throw new Error("useShoppingList must be used within a ShoppingListProvider");
+  if (!ctx) throw new Error("useShoppingList has to be used inside a ShoppingListProvider!!");
   return ctx;
 }

@@ -1,47 +1,20 @@
-import { useEffect, useState } from "react";
-import { PlusIcon } from "../components/Icons";
+import {useState} from "react";
+import {PlusIcon} from "../components/Icons";
+import {usePantry} from "../state/PantryContext";
 import styles from "./Pantry.module.css";
 
 export default function Pantry() {
-  const [items, setItems] = useState<string[]>([]);
+  const {items, loading, addItem, removeItem} = usePantry();
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetch("/api/pantry")
-      .then((r) => (r.ok ? r.json() : { ingredients: [] }))
-      .then((d: { ingredients: string[] }) => setItems(d.ingredients ?? []))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const item = text.trim();
-    if (!item) return;
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await addItem(text);
     setText("");
-    try {
-      const resp = await fetch("/api/pantry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item }),
-      });
-      const data = await resp.json();
-      if (resp.ok) setItems(data.ingredients);
-    } catch {
-      /* ignore */
-    }
   };
 
   const remove = async (item: string) => {
-    setItems((prev) => prev.filter((i) => i !== item)); // optimistic
-    try {
-      const resp = await fetch(`/api/pantry/${encodeURIComponent(item)}`, { method: "DELETE" });
-      const data = await resp.json();
-      if (resp.ok) setItems(data.ingredients);
-    } catch {
-      /* ignore */
-    }
+    await removeItem(item);
   };
 
   return (

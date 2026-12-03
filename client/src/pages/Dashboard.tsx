@@ -1,26 +1,42 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import {useMemo, useState} from "react";
+import {useNavigate} from "react-router-dom";
 import {
-  canMake,
   ingredientFilters,
   ingredients,
-  pantry,
   recipeFilters,
   recipes,
 } from "../data/sampleData";
 import RecipeCard from "../components/RecipeCard";
 import { PlannerIcon, SearchIcon } from "../components/Icons";
+import { usePantry } from "../state/PantryContext";
 import styles from "./Dashboard.module.css";
 
 type Tab = "recipes" | "ingredients";
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const {items: pantryItems} = usePantry();
   const [tab, setTab] = useState<Tab>("recipes");
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
 
-  const makeableCount = useMemo(() => recipes.filter(canMake).length, []);
+  const pantrySet = useMemo(
+    () => new Set(pantryItems.map((item) => item.toLowerCase().trim()).filter(Boolean)),
+    [pantryItems],
+  );
+
+  const canMakeWithLivePantry = (recipe: (typeof recipes)[number]) =>
+    recipe.ingredients.every((ingredient) => {
+      const normalized = ingredient.toLowerCase().trim();
+      return pantrySet.has(normalized) || !ingredients.some(
+        (tracked) => tracked.name.toLowerCase().trim() === normalized,
+      );
+    });
+
+  const makeableCount = useMemo(
+    () => recipes.filter(canMakeWithLivePantry).length,
+    [pantrySet],
+  );
 
   const chips = tab === "recipes" ? recipeFilters : ingredientFilters;
 
@@ -30,18 +46,22 @@ export default function Dashboard() {
       (r) => r.name.toLowerCase().includes(q) || r.ingredients.some((i) => i.toLowerCase().includes(q)),
     );
     if (filter === "Under 500 cal") items = items.filter((r) => r.cal < 500);
-    else if (filter === "Can make now") items = items.filter(canMake);
+    else if (filter === "Can make now") items = items.filter(canMakeWithLivePantry);
     else if (filter !== "All") items = items.filter((r) => r.tags.includes(filter));
     return items;
   }, [query, filter]);
 
   const filteredIngredients = useMemo(() => {
     const q = query.toLowerCase();
-    let items = ingredients.filter((i) => i.name.toLowerCase().includes(q));
+    let items = ingredients.map((ingredient) => ({
+      ...ingredient,
+      have: pantrySet.has(ingredient.name.toLowerCase().trim()),
+    })).filter((i) => i.name.toLowerCase().includes(q));
+
     if (filter === "In pantry") items = items.filter((i) => i.have);
     if (filter === "Need to buy") items = items.filter((i) => !i.have);
     return items;
-  }, [query, filter]);
+  }, [query, filter, pantrySet]);
 
   const count = tab === "recipes" ? filteredRecipes.length : filteredIngredients.length;
   const listTitle =
@@ -85,7 +105,7 @@ export default function Dashboard() {
           <div className={styles.lbl}>Recipes</div>
         </div>
         <div className={styles.stat}>
-          <div className={styles.num}>{pantry.size}</div>
+          <div className={styles.num}>{pantryItems.length}</div>
           <div className={styles.lbl}>In pantry</div>
         </div>
         <div className={styles.stat}>
