@@ -10,10 +10,11 @@
 // removes a guaranteed request per message. find_canonical_entities is also made
 // conditional so simple queries skip it, shaving another request.
 
-import { FunctionDeclaration, GoogleGenAI, Type, type Content} from '@google/genai';
-import { findCanonicalEntities } from '../tools/findCanonicalEntities.js';
-import { executeReadOnlySql } from '../tools/executeReadOnlySql.js';
-import { getDatabaseSchema } from '../tools/getDatabaseSchema.js';
+import {FunctionDeclaration, GoogleGenAI, Type, type Content} from "@google/genai";
+import {findCanonicalEntities} from "../tools/findCanonicalEntities.js";
+import {executeReadOnlySql} from "../tools/executeReadOnlySql.js";
+import {getDatabaseSchema} from "../tools/getDatabaseSchema.js";
+import {addShoppingListItems} from "../tools/addShoppingListItems.js";
 
 const MAX_ITERATIONS = 8;
 
@@ -28,6 +29,8 @@ Rules:
 - Explain empty results plainly and suggest an alternative.
 - If an SQL query returns rowCount 0 or an empty rows array, stop searching and tell the user that no matching recipes were found.
 - Do not call tools again after an empty SQL result; explain that the search was too specific and suggest changing a filter.
+- Do not add recipe ingredients automatically unless the user asks you to add them.
+- Never modify the database through execute_read_only_sql.
 
 When you present a recipe, format the reply in Markdown exactly like this:
 
@@ -100,7 +103,6 @@ const recipeTools: FunctionDeclaration[] = [
       required: ['terms'],
     },
   },
-
   {
     name: 'execute_read_only_sql',
     description: 'Run a read-only PostgreSQL SELECT or WITH statement.',
@@ -115,6 +117,34 @@ const recipeTools: FunctionDeclaration[] = [
       required: ['sql'],
     },
   },
+  {
+    name: 'add_shopping_list_items',
+    description: 'Add ingredients or grocery items to the user shopping list only when the user explicitly asks.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        items: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              name: {
+                type: Type.STRING,
+                description: 'The grocery item name.',
+              },
+              added_for: {
+                type: Type.STRING,
+                description: 'Optional recipe or meal name associated with the item.',
+              },
+            },
+            required: ['name'],
+          },
+          description: 'Shopping-list items to add.',
+        },
+      },
+      required: ['items'],
+    },
+  },
 ];
 
 const getTools: Record<string, (args: any) => Promise<unknown>> = {
@@ -123,11 +153,14 @@ const getTools: Record<string, (args: any) => Promise<unknown>> = {
   },
   execute_read_only_sql: ({sql}: {sql:string}) => {
     return executeReadOnlySql(sql);
+  },
+  add_shopping_list_items: ({items}: {items: Array<{name: string; added_for?: string}>}) => {
+    return addShoppingListItems(items);
   }
 };
 
 export async function runGemini(userPrompt: string): Promise<string> {
-  const key =  process.env.GEMINI_API_KEY;
+  const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The Gemini API key is missing! :(");
 
   const aiSDK = new GoogleGenAI({apiKey: key});
@@ -146,27 +179,39 @@ export async function runGemini(userPrompt: string): Promise<string> {
         }
     });
 
-    const calls = resp.functionCalls;
-    if (!calls?.length) {
-      if (resp.text) {
-        return resp.text.trim();
-      }
+    const calls = resp.functionCalls ?? [];
+    if (calls.length === 0) {
+      const text = resp.text?.trim();
+      if (text) return text;
       throw new Error("Gemini returned an empty response :(");
     }
 
     const modelReply = resp.candidates?.[0]?.content;
     if (modelReply) contents.push(modelReply);
 
-    const tools = await Promise.all(
+    const tools: Content['parts'] = await Promise.all(
       calls.map(async (call) => {
         const handler = call.name ? getTools[call.name] : undefined;
-        const output = handler ? await handler(call.args ?? {}) : {error: `This is an unknown tool - ${call.name}`};
+
+        let output: unknown;
+        if (handler) {
+          try {
+            output = await handler(call.args ?? {});
+          } catch (error) {
+            output = {
+              error: error instanceof Error ? error.message : 'The tool request failed.',
+            };
+          }
+        } else {
+          output = { error: `This is an unknown tool - ${call.name}` };
+        }
+
         return {
           functionResponse: {
             id: call.id, name: call.name, response: {output}
           }
         };
-      })
+      }),
     );
 
     const emptySqlResult = tools.some((part) => {
@@ -174,13 +219,15 @@ export async function runGemini(userPrompt: string): Promise<string> {
       return typeof response === 'object' &&
         response !== null &&
         'rowCount' in response &&
-        response.rowCount === 0;
+        (response as {rowCount: number}).rowCount === 0;
     });
 
     if (emptySqlResult) {
       return 'I could not find any recipes matching those search criteria. Try changing your query.';
     }
 
+    contents.push({role: 'user', parts: tools});
   }
+
   throw new Error(`Gemini hit the max iteration limit of ${MAX_ITERATIONS}`);
 }

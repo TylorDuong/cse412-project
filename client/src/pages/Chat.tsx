@@ -25,7 +25,7 @@ let nextId = 2;
 
 export default function Chat() {
   const navigate = useNavigate();
-  const { addItem } = useShoppingList();
+  const {addItem, refreshItems} = useShoppingList();
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -58,6 +58,7 @@ export default function Chat() {
       }
       // Send gemini's response
       setMessages((prev) => [...prev, {id: nextId++, role: "bot", text: data.response}]);
+      await refreshItems();
     } catch (error) {
       // If there was an error sending the message, tell the user
       setMessages((prev) => [...prev, {id: nextId++, role: "bot", text: "Couldn't reach the server!! :("}]);

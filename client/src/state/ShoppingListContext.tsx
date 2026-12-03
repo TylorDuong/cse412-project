@@ -8,6 +8,7 @@ import type { ShopItem } from "../types";
 
 interface ShoppingListValue {
   items: ShopItem[];
+  refreshItems: () => Promise<void>;
   addItem: (name: string, from?: string) => void;
   toggleItem: (id: number) => void;
   removeItem: (id: number) => void;
@@ -29,13 +30,21 @@ const toShopItem = (r: ServerItem): ShopItem => ({
 export function ShoppingListProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ShopItem[]>([]);
 
+  const refreshItems = useCallback(async () => {
+    try {
+      const response = await fetch("/api/shopping-list");
+      if (!response.ok) return;
+      const rows: ServerItem[] = await response.json();
+      setItems(rows.map(toShopItem));
+    } catch {
+      // Leave the current list in place if the refresh fails.
+    }
+  }, []);
+
   // Load the persisted list once on mount.
   useEffect(() => {
-    fetch("/api/shopping-list")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows: ServerItem[]) => setItems(rows.map(toShopItem)))
-      .catch(() => setItems([]));
-  }, []);
+    void refreshItems();
+  }, [refreshItems]);
 
   const isOnList = useCallback(
     (name: string) => items.some((s) => s.name.toLowerCase() === name.toLowerCase()),
@@ -91,8 +100,8 @@ export function ShoppingListProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ items, addItem, toggleItem, removeItem, clearDone, isOnList }),
-    [items, addItem, toggleItem, removeItem, clearDone, isOnList],
+    () => ({ items, refreshItems, addItem, toggleItem, removeItem, clearDone, isOnList }),
+    [items, refreshItems, addItem, toggleItem, removeItem, clearDone, isOnList],
   );
 
   return <ShoppingListContext.Provider value={value}>{children}</ShoppingListContext.Provider>;
