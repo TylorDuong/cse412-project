@@ -67,6 +67,28 @@ CREATE TABLE IF NOT EXISTS shopping_list_products (
   PRIMARY KEY (shopping_list_id, brand, name)
 );
 
+-- Per-row shopping list items. Demo-editable: the app does INSERT/UPDATE/DELETE
+-- here so you can show live database mutations. (The array-based shopping_lists
+-- above models the Phase 1 ER diagram; this flat table is what the UI drives.)
+CREATE TABLE IF NOT EXISTS shopping_list_items (
+  id         SERIAL PRIMARY KEY,
+  user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  added_for  TEXT NOT NULL DEFAULT '',
+  checked    BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Weekly meal-plan entries. Demo-editable: INSERT/DELETE from the Planner screen.
+CREATE TABLE IF NOT EXISTS meal_plans (
+  id           SERIAL PRIMARY KEY,
+  user_id      INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day          TEXT NOT NULL,
+  recipe_title TEXT NOT NULL,
+  calories     INT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Read-only role for execute_read_only_sql(). Set the password before running in a real environment.
 -- DO $$ BEGIN
 --   CREATE ROLE culinary_ro LOGIN PASSWORD 'culinary_ro';

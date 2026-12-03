@@ -1,8 +1,8 @@
-// Shopping-list state shared across screens: the Dashboard's "Add missing to list"
-// button writes here, and the List page reads/edits it.
-// TODO: persist to the shopping_list table through the backend instead of memory.
+// Shopping-list state shared across screens: the Dashboard/Chat/RecipeDetail
+// "Add to list" buttons write here, and the List page reads/edits it.
+// Backed by the server (/api/shopping-list) so every change persists to Postgres.
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { ShopItem } from "../types";
 
@@ -17,40 +17,77 @@ interface ShoppingListValue {
 
 const ShoppingListContext = createContext<ShoppingListValue | null>(null);
 
-const initialItems: ShopItem[] = [
-  { id: 1, name: "Milk", from: "", done: false },
-  { id: 2, name: "Eggs (dozen)", from: "", done: false },
-];
-
-let nextId = 100;
+// Server rows use { added_for, checked }; the UI type uses { from, done }.
+type ServerItem = { id: number; name: string; added_for: string; checked: boolean };
+const toShopItem = (r: ServerItem): ShopItem => ({
+  id: r.id,
+  name: r.name,
+  from: r.added_for ?? "",
+  done: r.checked,
+});
 
 export function ShoppingListProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<ShopItem[]>(initialItems);
+  const [items, setItems] = useState<ShopItem[]>([]);
+
+  // Load the persisted list once on mount.
+  useEffect(() => {
+    fetch("/api/shopping-list")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows: ServerItem[]) => setItems(rows.map(toShopItem)))
+      .catch(() => setItems([]));
+  }, []);
 
   const isOnList = useCallback(
     (name: string) => items.some((s) => s.name.toLowerCase() === name.toLowerCase()),
     [items],
   );
 
-  const addItem = useCallback((name: string, from = "") => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setItems((prev) => {
-      if (prev.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())) return prev;
-      return [...prev, { id: nextId++, name: trimmed, from, done: false }];
-    });
-  }, []);
+  const addItem = useCallback(
+    (name: string, from = "") => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      if (items.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())) return;
+      fetch("/api/shopping-list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed, added_for: from }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((row: ServerItem | null) => {
+          if (!row) return;
+          setItems((prev) =>
+            prev.some((s) => s.id === row.id) ? prev : [...prev, toShopItem(row)],
+          );
+        })
+        .catch(() => {});
+    },
+    [items],
+  );
 
-  const toggleItem = useCallback((id: number) => {
-    setItems((prev) => prev.map((s) => (s.id === id ? { ...s, done: !s.done } : s)));
-  }, []);
+  const toggleItem = useCallback(
+    (id: number) => {
+      const current = items.find((s) => s.id === id);
+      if (!current) return;
+      const next = !current.done;
+      // Optimistic update, reconciled with the server response.
+      setItems((prev) => prev.map((s) => (s.id === id ? { ...s, done: next } : s)));
+      fetch(`/api/shopping-list/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checked: next }),
+      }).catch(() => {});
+    },
+    [items],
+  );
 
   const removeItem = useCallback((id: number) => {
     setItems((prev) => prev.filter((s) => s.id !== id));
+    fetch(`/api/shopping-list/${id}`, { method: "DELETE" }).catch(() => {});
   }, []);
 
   const clearDone = useCallback(() => {
     setItems((prev) => prev.filter((s) => !s.done));
+    fetch("/api/shopping-list/clear-checked", { method: "POST" }).catch(() => {});
   }, []);
 
   const value = useMemo(

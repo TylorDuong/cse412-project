@@ -1,29 +1,91 @@
-// Gemini agent loop steps - Send the user prompt and tool declarations to the AI model, 
-// run the tools the AI requests,
-// then finally send the results back until Gemini returns a final response to send back to the user.
+// Gemini agent loop: send the user prompt + tool declarations to the model, run
+// the tools it requests, feed the results back, and repeat until it returns a
+// final answer.
+//
+// RPM optimization: every model turn (including each tool round-trip) is one
+// Gemini API request, and the free tier allows only ~15 requests/minute. The
+// database schema never changes between requests, so instead of letting the
+// model spend a whole round-trip calling get_database_schema on every message,
+// we fetch it ONCE, cache it, and embed it directly in the system prompt. That
+// removes a guaranteed request per message. find_canonical_entities is also made
+// conditional so simple queries skip it, shaving another request.
 
 import { FunctionDeclaration, GoogleGenAI, Type, type Content} from '@google/genai';
 import { findCanonicalEntities } from '../tools/findCanonicalEntities.js';
 import { executeReadOnlySql } from '../tools/executeReadOnlySql.js';
 import { getDatabaseSchema } from '../tools/getDatabaseSchema.js';
- 
+
 const MAX_ITERATIONS = 8;
-const PROMPT = `You are a culinary database assistant for PostgreSQL. 
-  First call the get_database_schema function before writing queries. 
-  Then call the find_canonical_entities function to simplify and substitute terms from the user
-  with actual terms from the database to query it. Use only read-only SELECT 
-  or WITH SQL through the execute_read_only_sql function. Be sure to never modify the database and
-  explain any empty results clearly and answer with concise, useful cooking information.`;
+
+const BASE_PROMPT = `You are a culinary database assistant for PostgreSQL. The full
+database schema is given below, so you do NOT need to look it up — never ask for it.
+
+Rules:
+- Use ONLY read-only SELECT or WITH queries through execute_read_only_sql. Never modify data.
+- Call find_canonical_entities ONLY when the user's wording might not match stored values
+  (slang, synonyms, brand names, plurals). Skip it for already-standard terms to save steps.
+- Prefer a single efficient query that answers the request; don't run extra queries.
+- Explain empty results plainly and suggest an alternative.
+
+When you present a recipe, format the reply in Markdown exactly like this:
+
+## <Recipe Title>
+**Calories per serving:** ~<n> kcal · **Protein:** ~<n> g   (include whatever stats you have)
+
+**Ingredients**
+- <ingredient>
+- <ingredient>
+
+**Instructions**
+1. <step>
+2. <step>
+
+For non-recipe answers (lists, comparisons), still use Markdown: bold key terms and
+use bullet or numbered lists so the reply is easy to read.`;
+
+// Build a compact human-readable schema string the model can read cheaply.
+function formatSchema(schema: any): string {
+  const cols: any[] = schema?.columns ?? [];
+  const fks: any[] = schema?.foreignKeys ?? [];
+
+  const byTable = new Map<string, string[]>();
+  for (const c of cols) {
+    // Render array columns as e.g. text[] (data_type is "ARRAY", udt_name "_text").
+    const type = c.data_type === 'ARRAY'
+      ? `${String(c.udt_name).replace(/^_/, '')}[]`
+      : c.data_type;
+    if (!byTable.has(c.table_name)) byTable.set(c.table_name, []);
+    byTable.get(c.table_name)!.push(`${c.column_name} ${type}`);
+  }
+
+  const tables = [...byTable.entries()]
+    .map(([t, c]) => `  ${t}(${c.join(', ')})`)
+    .join('\n');
+
+  const relations = fks.length
+    ? fks.map((f) =>
+        `  ${f.source_table}.${f.source_column} -> ${f.target_table}.${f.target_column}`,
+      ).join('\n')
+    : '  (none)';
+
+  return `TABLES:\n${tables}\n\nFOREIGN KEYS:\n${relations}`;
+}
+
+// Cache the schema text across requests so we hit the DB (and never the model)
+// for it only once per server lifetime.
+let schemaTextCache: string | null = null;
+async function getSchemaText(): Promise<string> {
+  if (schemaTextCache === null) {
+    const schema = await getDatabaseSchema();
+    schemaTextCache = formatSchema(schema);
+  }
+  return schemaTextCache;
+}
 
 const recipeTools: FunctionDeclaration[] = [
   {
-    name: 'get_database_schema',
-    description: 'Get the tables, columns, and relationships from the PostgreSQL database.',
-  },
-  
-  {
     name: 'find_canonical_entities',
-    description: 'Translate user terminology to database terms/values.',
+    description: 'Translate user terminology to database terms/values. Use only when needed.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -36,7 +98,7 @@ const recipeTools: FunctionDeclaration[] = [
       required: ['terms'],
     },
   },
-  
+
   {
     name: 'execute_read_only_sql',
     description: 'Run a read-only PostgreSQL SELECT or WITH statement.',
@@ -53,8 +115,7 @@ const recipeTools: FunctionDeclaration[] = [
   },
 ];
 
-const getTools: Record<string, (args: any) => Promise<unknown>> = { 
-  get_database_schema: () => getDatabaseSchema(),
+const getTools: Record<string, (args: any) => Promise<unknown>> = {
   find_canonical_entities: ({terms}: {terms:string[]}) => {
     return findCanonicalEntities(terms);
   },
@@ -69,6 +130,7 @@ export async function runGemini(userPrompt: string): Promise<string> {
 
   const aiSDK = new GoogleGenAI({apiKey: key});
   const model = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+  const systemInstruction = `${BASE_PROMPT}\n\n${await getSchemaText()}`;
   const contents: Content[] = [{role:'user', parts: [{text: userPrompt}]}];
   let iters = 0;
 
@@ -77,7 +139,7 @@ export async function runGemini(userPrompt: string): Promise<string> {
 
     const resp = await aiSDK.models.generateContent({
         model, contents, config: {
-          systemInstruction: PROMPT,
+          systemInstruction,
           tools: [{functionDeclarations: recipeTools}]
         }
     });
@@ -110,14 +172,3 @@ export async function runGemini(userPrompt: string): Promise<string> {
   }
   throw new Error(`Gemini hit the max iteration limit of ${MAX_ITERATIONS}`);
 }
-
-
-
-
-
-
-
-
-
-
-

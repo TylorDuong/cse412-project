@@ -1,33 +1,93 @@
-import PlaceholderScreen from "../components/PlaceholderScreen";
-import { PantryIcon } from "../components/Icons";
-import { ingredients } from "../data/sampleData";
-import styles from "../components/PlaceholderScreen.module.css";
+import { useEffect, useState } from "react";
+import { PlusIcon } from "../components/Icons";
+import styles from "./Pantry.module.css";
 
 export default function Pantry() {
+  const [items, setItems] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/pantry")
+      .then((r) => (r.ok ? r.json() : { ingredients: [] }))
+      .then((d: { ingredients: string[] }) => setItems(d.ingredients ?? []))
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const item = text.trim();
+    if (!item) return;
+    setText("");
+    try {
+      const resp = await fetch("/api/pantry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item }),
+      });
+      const data = await resp.json();
+      if (resp.ok) setItems(data.ingredients);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const remove = async (item: string) => {
+    setItems((prev) => prev.filter((i) => i !== item)); // optimistic
+    try {
+      const resp = await fetch(`/api/pantry/${encodeURIComponent(item)}`, { method: "DELETE" });
+      const data = await resp.json();
+      if (resp.ok) setItems(data.ingredients);
+    } catch {
+      /* ignore */
+    }
+  };
+
   return (
-    <PlaceholderScreen
-      title="Pantry"
-      subtitle="Track what you have on hand"
-      icon={<PantryIcon size={30} />}
-      message="Your inventory lives here. Soon you'll add, edit, and track quantities so the assistant can suggest meals from what you already own."
-      preview={
-        <>
-          <p className={styles.previewTitle}>In your pantry</p>
-          {ingredients
-            .filter((i) => i.have)
-            .slice(0, 5)
-            .map((i) => (
-              <div key={i.name} className={styles.row}>
-                <div className={styles.rowIcon}>{i.emoji}</div>
-                <div className={styles.rowInfo}>
-                  <h3>{i.name}</h3>
-                  <p>{i.qty}</p>
-                </div>
-                <span className={styles.rowBadge}>In pantry</span>
-              </div>
-            ))}
-        </>
-      }
-    />
+    <div className={styles.page}>
+      <header className="screen-header">
+        <h1>Pantry</h1>
+        <small>What you have on hand — used to suggest meals</small>
+      </header>
+
+      <div className={styles.body}>
+        <div className={styles.count}>
+          {loading ? "Loading…" : `${items.length} ingredient${items.length === 1 ? "" : "s"} in your pantry`}
+        </div>
+
+        <div className={styles.items}>
+          {!loading && items.length === 0 && (
+            <div className={styles.empty}>Your pantry is empty. Add something below.</div>
+          )}
+          {items.map((item) => (
+            <div key={item} className={styles.item}>
+              <span className={styles.dot} />
+              <span className={styles.name}>{item}</span>
+              <button
+                className={styles.remove}
+                onClick={() => remove(item)}
+                aria-label={`Remove ${item}`}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <form className={styles.form} onSubmit={add}>
+        <input
+          type="text"
+          placeholder="Add an ingredient, e.g. spinach"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          autoComplete="off"
+        />
+        <button type="submit" aria-label="Add ingredient">
+          <PlusIcon />
+        </button>
+      </form>
+    </div>
   );
 }

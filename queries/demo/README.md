@@ -20,7 +20,8 @@ npm run db:import     # COPY the bulk data (takes a few minutes)
 | `06_select_low_cal_high_protein.sql` | DEMO: selection query 1 | 0.75 |
 | `07_select_ingredient_search.sql`    | DEMO: selection query 2 | 0.75 |
 
-Steps 03→04→05 operate on the same demo row (`'Vegetable Pasta'`), so the
+Steps 03→04→05 operate on the same demo row (`'CSE412 Demo Recipe'`, a unique
+sentinel title chosen so it can't collide with real imported recipes), so the
 sequence is self-contained and leaves the database unchanged afterward.
 
 To run a single file from the shell:

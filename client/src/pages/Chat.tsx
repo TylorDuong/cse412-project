@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { ChatMessage, Recipe } from "../types";
-import { recipes } from "../data/sampleData";
+import ReactMarkdown from "react-markdown";
+import type { ChatMessage } from "../types";
 import { useShoppingList } from "../state/ShoppingListContext";
 import { MicIcon, RecipeBookIcon, SendIcon } from "../components/Icons";
 import styles from "./Chat.module.css";
@@ -22,34 +22,6 @@ const initialMessages: ChatMessage[] = [
 ];
 
 let nextId = 2;
-
-// Demo reply generator. Stands in for the server until /api/chat is implemented.
-// Matches on individual query words against each recipe's name, ingredients, and tags.
-function demoReply(text: string): ChatMessage {
-  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
-  const hay = (r: Recipe) => [r.name, ...r.ingredients, ...r.tags].join(" ").toLowerCase();
-  const matches: Recipe[] = recipes
-    .filter((r) => {
-      const h = hay(r);
-      return words.some((w) => w.length >= 4 && h.includes(w));
-    })
-    .slice(0, 2);
-
-  if (matches.length > 0) {
-    return {
-      id: nextId++,
-      role: "bot",
-      text: `I found ${matches.length} ${matches.length === 1 ? "recipe" : "recipes"} that fit. Tap a card to view the full recipe.`,
-      searched: text,
-      recipes: matches,
-    };
-  }
-  return {
-    id: nextId++,
-    role: "bot",
-    text: "(Demo) Once the server is connected, Gemini will answer this using the recipe database.",
-  };
-}
 
 export default function Chat() {
   const navigate = useNavigate();
@@ -116,7 +88,15 @@ export default function Chat() {
                 <span>Searched: {m.searched}</span>
               </div>
             )}
-            <div className={`${styles.msg} ${m.role === "user" ? styles.user : styles.bot}`}>{m.text}</div>
+            <div className={`${styles.msg} ${m.role === "user" ? styles.user : styles.bot}`}>
+              {m.role === "bot" ? (
+                <div className={styles.markdown}>
+                  <ReactMarkdown>{m.text}</ReactMarkdown>
+                </div>
+              ) : (
+                m.text
+              )}
+            </div>
             {m.recipes?.map((r) => (
               <article key={r.id} className={styles.resultCard}>
                 <div className={styles.resultTop}>

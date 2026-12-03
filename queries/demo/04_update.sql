@@ -5,5 +5,5 @@
 
 UPDATE recipes
 SET energy_kcal_per_serving = 480
-WHERE title = 'Vegetable Pasta'
+WHERE title = 'CSE412 Demo Recipe'
 RETURNING id, title, energy_kcal_per_serving;

@@ -3,5 +3,5 @@
 -- RETURNING shows what was deleted.
 
 DELETE FROM recipes
-WHERE title = 'Vegetable Pasta'
+WHERE title = 'CSE412 Demo Recipe'
 RETURNING id, title;
