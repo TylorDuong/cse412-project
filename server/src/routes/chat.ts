@@ -39,8 +39,23 @@ router.post('/', async (req, resp) => {
     resp.json({response});
   } catch (error) {
     console.error('Chat request failed:', error);
+<<<<<<< Updated upstream
     const message = error instanceof Error ? error.message : 'The chat request failed.';
     resp.status(500).json({error: message});
+=======
+
+    const raw = error instanceof Error ? error.message : 'The chat request failed.';
+
+    // Gemini free-tier rate/quota limit — show a friendly message instead of raw JSON.
+    if (/\b429\b|quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(raw)) {
+      resp.status(429).json({
+        error: "The AI assistant has hit its request limit for now (Gemini free-tier quota). Please wait a minute and try again.",
+      });
+      return;
+    }
+
+    resp.status(500).json({error: raw});
+>>>>>>> Stashed changes
   }
 });
 
