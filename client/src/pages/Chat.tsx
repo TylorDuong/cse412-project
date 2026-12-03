@@ -63,21 +63,33 @@ export default function Chat() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  const sendMessage = (text: string) => {
+  const sendMessage = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     setMessages((prev) => [...prev, { id: nextId++, role: "user", text: trimmed }]);
     setInput("");
 
-    // TODO: replace this demo reply with a real request, e.g.
-    //   const res = await fetch("/api/chat", {
-    //     method: "POST",
-    //     headers: { "Content-Type": "application/json" },
-    //     body: JSON.stringify({ message: trimmed }),
-    //   });
-    //   const data = await res.json();
-    // Vite proxies /api → http://localhost:3001 (see vite.config.ts).
-    setTimeout(() => setMessages((prev) => [...prev, demoReply(trimmed)]), 450);
+    // Send the user's msg to Gemini and send back the response
+    try {
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({message: trimmed}),
+      });
+
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        // If the response returns an error, show that error to the user
+        setMessages((prev) => [...prev, {id: nextId++, role: "bot", text: data.error || "Something went wrong with the response!"}]);
+        return;
+      }
+      // Send gemini's response
+      setMessages((prev) => [...prev, {id: nextId++, role: "bot", text: data.response}]);
+    } catch (error) {
+      // If there was an error sending the message, tell the user
+      setMessages((prev) => [...prev, {id: nextId++, role: "bot", text: "Couldn't reach the server!! :("}]);
+    }
   };
 
   return (

@@ -1,4 +1,31 @@
 // Returns a description of tables/columns/relationships so the LLM knows the exact DB layout.
+import {readOnlyPool} from "../db/pool.js";
+
+const COLUMNS_QUERY = `
+  SELECT table_name, column_name, data_type, udt_name, is_nullable
+  FROM information_schema.columns
+  WHERE table_query = 'public'
+  ORDER BY table_name, ordinal_position;`;
+
+// Join table_constraints with key_constraints_usage and constraint_column_usage to map which columns reference which tables so Gemini can understand how the tables are all related
+const FOREIGNKEYS_QUERY = `
+  SELECT tc.table_name AS sourceTable, kcu.column_name AS sourceColumn, ccu.table_name AS targetTable, ccu.column_name AS targetColumn
+  FROM information_schema.table_constraints tc
+  JOIN information_schema.key_constraints_usage kcu
+    ON  tc.constraint_name = kcu.constraint_name
+    AND tc.table_schema = kcu.table_schema
+  JOIN information_schema.constraint_column_usage ccu
+    ON ccu.constraint_name = tc.constraint_name
+    AND ccu.table_schema = tc.table_schema
+  WHERE tc.constraint_type = 'FOREIGN KEY'
+    AND tc.table_schema = 'public'
+  ORDER BY tc.table_name, kcu.ordinal_position;`;
+
 export async function getDatabaseSchema(): Promise<unknown> {
-  throw new Error('Not implemented');
+  const [colsResult, foreignKeysResult] = await Promise.all([
+    readOnlyPool.query(COLUMNS_QUERY),
+    readOnlyPool.query(FOREIGNKEYS_QUERY),
+  ]);
+
+  return {columns: colsResult, foreignKeys: foreignKeysResult};
 }
