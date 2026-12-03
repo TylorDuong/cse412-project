@@ -13,7 +13,6 @@ export default function RecipeCard({ recipe }: { recipe: Recipe }) {
   const pantrySet = new Set(
     pantryItems.map((item) => item.toLowerCase().trim()).filter(Boolean),
   );
-
   const trackedIngredients = new Set(
     ingredients.map((ingredient) => ingredient.name.toLowerCase().trim()),
   );
@@ -22,7 +21,6 @@ export default function RecipeCard({ recipe }: { recipe: Recipe }) {
     const normalized = ingredient.toLowerCase().trim();
     return trackedIngredients.has(normalized) && !pantrySet.has(normalized);
   });
-
   const makeable = recipe.ingredients.every((ingredient) => {
     const normalized = ingredient.toLowerCase().trim();
     return !trackedIngredients.has(normalized) || pantrySet.has(normalized);

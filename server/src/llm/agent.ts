@@ -1,14 +1,6 @@
 // Gemini agent loop: send the user prompt + tool declarations to the model, run
 // the tools it requests, feed the results back, and repeat until it returns a
 // final answer.
-//
-// RPM optimization: every model turn (including each tool round-trip) is one
-// Gemini API request, and the free tier allows only ~15 requests/minute. The
-// database schema never changes between requests, so instead of letting the
-// model spend a whole round-trip calling get_database_schema on every message,
-// we fetch it ONCE, cache it, and embed it directly in the system prompt. That
-// removes a guaranteed request per message. find_canonical_entities is also made
-// conditional so simple queries skip it, shaving another request.
 
 import {FunctionDeclaration, GoogleGenAI, Type, type Content} from "@google/genai";
 import {findCanonicalEntities} from "../tools/findCanonicalEntities.js";
@@ -18,7 +10,7 @@ import {addShoppingListItems} from "../tools/addShoppingListItems.js";
 
 const MAX_ITERATIONS = 8;
 
-const BASE_PROMPT = `You are a culinary database assistant for PostgreSQL. The full
+const PROMPT = `You are a culinary database assistant for PostgreSQL. The full
 database schema is given below, so you do NOT need to look it up — never ask for it.
 
 Rules:
@@ -48,14 +40,12 @@ When you present a recipe, format the reply in Markdown exactly like this:
 For non-recipe answers (lists, comparisons), still use Markdown: bold key terms and
 use bullet or numbered lists so the reply is easy to read.`;
 
-// Build a compact human-readable schema string the model can read cheaply.
-function formatSchema(schema: any): string {
+function makeSchemaPrompt(schema: any): string {
   const cols: any[] = schema?.columns ?? [];
   const fks: any[] = schema?.foreignKeys ?? [];
 
   const byTable = new Map<string, string[]>();
   for (const c of cols) {
-    // Render array columns as e.g. text[] (data_type is "ARRAY", udt_name "_text").
     const type = c.data_type === 'ARRAY'
       ? `${String(c.udt_name).replace(/^_/, '')}[]`
       : c.data_type;
@@ -76,15 +66,13 @@ function formatSchema(schema: any): string {
   return `TABLES:\n${tables}\n\nFOREIGN KEYS:\n${relations}`;
 }
 
-// Cache the schema text across requests so we hit the DB (and never the model)
-// for it only once per server lifetime.
-let schemaTextCache: string | null = null;
-async function getSchemaText(): Promise<string> {
-  if (schemaTextCache === null) {
+let cachedSchema: string | null = null;
+async function getSchemaForPrompt(): Promise<string> {
+  if (cachedSchema === null) {
     const schema = await getDatabaseSchema();
-    schemaTextCache = formatSchema(schema);
+    cachedSchema = makeSchemaPrompt(schema);
   }
-  return schemaTextCache;
+  return cachedSchema;
 }
 
 const recipeTools: FunctionDeclaration[] = [
@@ -159,13 +147,14 @@ const getTools: Record<string, (args: any) => Promise<unknown>> = {
   }
 };
 
-export async function runGemini(userPrompt: string, history: Array<{ role: 'user' | 'bot'; text: string }> = [],): Promise<string> {
+// This is where the main loop for gmeini is that will send it the user prompt and convo history then run any tools it requests.
+export async function runAssistant(userPrompt: string, history: Array<{ role: 'user' | 'bot'; text: string }> = [],): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The Gemini API key is missing! :(");
 
-  const aiSDK = new GoogleGenAI({apiKey: key});
+  const gemini = new GoogleGenAI({apiKey: key});
   const model = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
-  const systemInstruction = `${BASE_PROMPT}\n\n${await getSchemaText()}`;
+  const systemInstruction = `${PROMPT}\n\n${await getSchemaForPrompt()}`;
   const contents: Content[] = history.map((entry) => ({
     role: entry.role === 'bot' ? 'model' : 'user',
     parts: [{text: entry.text}],
@@ -176,7 +165,7 @@ export async function runGemini(userPrompt: string, history: Array<{ role: 'user
   while (iters < MAX_ITERATIONS) {
     iters++;
 
-    const resp = await aiSDK.models.generateContent({
+    const resp = await gemini.models.generateContent({
         model, contents, config: {
           systemInstruction,
           tools: [{functionDeclarations: recipeTools}]
@@ -193,7 +182,7 @@ export async function runGemini(userPrompt: string, history: Array<{ role: 'user
     const modelReply = resp.candidates?.[0]?.content;
     if (modelReply) contents.push(modelReply);
 
-    const tools: Content['parts'] = await Promise.all(
+    const toolResults: Content['parts'] = await Promise.all(
       calls.map(async (call) => {
         const handler = call.name ? getTools[call.name] : undefined;
 
@@ -203,11 +192,11 @@ export async function runGemini(userPrompt: string, history: Array<{ role: 'user
             output = await handler(call.args ?? {});
           } catch (error) {
             output = {
-              error: error instanceof Error ? error.message : 'The tool request failed.',
+              error: error instanceof Error ? error.message : 'The tool request failed.'
             };
           }
         } else {
-          output = { error: `This is an unknown tool - ${call.name}` };
+          output = {error: `This is an unknown tool - ${call.name}`};
         }
 
         return {
@@ -218,7 +207,8 @@ export async function runGemini(userPrompt: string, history: Array<{ role: 'user
       }),
     );
 
-    const emptySqlResult = tools.some((part) => {
+    // make sure it returns recipes, if let the user know
+    const hadEmptySqlResult = toolResults.some((part) => {
       const response = part.functionResponse?.response?.output;
       return typeof response === 'object' &&
         response !== null &&
@@ -226,11 +216,11 @@ export async function runGemini(userPrompt: string, history: Array<{ role: 'user
         (response as {rowCount: number}).rowCount === 0;
     });
 
-    if (emptySqlResult) {
+    if (hadEmptySqlResult) {
       return 'I could not find any recipes matching those search criteria. Try changing your query.';
     }
 
-    contents.push({role: 'user', parts: tools});
+    contents.push({role: 'user', parts: toolResults});
   }
 
   throw new Error(`Gemini hit the max iteration limit of ${MAX_ITERATIONS}`);

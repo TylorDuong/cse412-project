@@ -1,5 +1,5 @@
 import {Router} from "express";
-import {runGemini} from "../llm/agent.js";
+import {runAssistant} from "../llm/agent.js";
 
 const router = Router();
 
@@ -35,7 +35,7 @@ router.post('/', async (req, resp) => {
 
   // Actually send the message to gemini and return the message it sends back
   try {
-    const response = await runGemini(message, history);
+    const response = await runAssistant(message, history);
     resp.json({response});
   } catch (error) {
     console.error('Chat request failed:', error);

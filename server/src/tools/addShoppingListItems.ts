@@ -5,7 +5,7 @@ interface ShoppingListItemInput {
   added_for?: string;
 }
 
-// Adds items for the demo user. This is separate from read-only SQL tools.
+// Adds items for the demo user. This is separate from read-only SQL tools so gemini can only add in this scenarito.
 export async function addShoppingListItems(items: ShoppingListItemInput[]): Promise<unknown> {
   if (!Array.isArray(items)) {
     return {error: 'Shopping list items should be in Array formmat.'};
@@ -32,6 +32,7 @@ export async function addShoppingListItems(items: ShoppingListItemInput[]): Prom
     const added = [];
     const existing = [];
 
+    // Insert the ingredients into the shopping list and return the list of added and already existing ingredients
     for (const item of cleaned) {
       const result = await client.query(
         `INSERT INTO shopping_list_items (user_id, name, added_for)
@@ -60,7 +61,7 @@ export async function addShoppingListItems(items: ShoppingListItemInput[]): Prom
     }
 
     await client.query('COMMIT');
-    return { added, existing };
+    return {added, existing};
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     return {
