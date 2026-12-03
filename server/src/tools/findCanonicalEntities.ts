@@ -33,8 +33,21 @@ export async function findCanonicalEntities(terms: string[]): Promise<unknown> {
 
   const matches = await Promise.all(
     uniqueUserTerms.map(async (term) => {
-      const {rows} = await readOnlyPool.query(QUERY, [`%${term}%`]);  /// this is the bit that converts user terms into database terms 
-      return {term, matches:rows};                                    // return the user term and the d atabase ones it matches
+      // This unnests ingredients/ner across every recipe with an ILIKE scan, so
+      // cap it per-term — a slow match must not hang the whole agent round.
+      const client = await readOnlyPool.connect();
+      try {
+        await client.query('BEGIN READ ONLY');
+        await client.query("SET LOCAL statement_timeout = '5000ms'");
+        const {rows} = await client.query(QUERY, [`%${term}%`]);        /// this is the bit that converts user terms into database terms
+        await client.query('COMMIT');
+        return {term, matches:rows};                                    // return the user term and the d atabase ones it matches
+      } catch (error:any) {
+        await client.query('ROLLBACK').catch(()=>{});
+        return {term, matches:[], error: error.message || 'lookup failed'};
+      } finally {
+        client.release();
+      }
     })
   );
 

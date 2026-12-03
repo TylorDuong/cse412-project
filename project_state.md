@@ -53,6 +53,24 @@ All list screens now read AND write to Postgres (live INSERT/UPDATE/DELETE for t
 - Dashboard remains the populated browse view on `sampleData.ts` (emoji/tag mock);
   not wired to writes by design.
 
+## Chat reliability fixes (2026-12-02, session 2)
+- **"max iterations reached" crash fixed**: `agent.ts` no longer throws when it
+  runs out of tool-rounds. It now makes one final model call with tools disabled
+  to force a text answer from whatever it gathered. Cap raised 8 → 12
+  (`MAX_ITERATIONS`). Added `[chat]` per-tool-call logging to the server console.
+- `findCanonicalEntities.ts`: wrapped its full-table unnest+ILIKE lookup in a
+  `BEGIN READ ONLY` txn with `statement_timeout = 5000ms` (previously no timeout —
+  a slow term could hang an agent round). Failing term now returns empty, not throw.
+- `routes/chat.ts`: Gemini 429 / quota / RESOURCE_EXHAUSTED now returns a friendly
+  "hit its request limit, wait a minute" message + HTTP 429 instead of raw JSON.
+- Verified: ground beef query runs clean repeatedly; only failure now is genuine
+  free-tier quota exhaustion (429), which is a billing/rate limit, not a code bug.
+- **"pantry is empty" chat bug fixed**: DB was fine (user_id=1 has 10 ingredients);
+  the agent didn't know its user id and sometimes filtered `user_inventory` by a
+  wrong user_id. Added a line to `BASE_PROMPT` in `agent.ts` stating the current
+  user is user_id = 1 and that "my pantry/inventory/shopping list/meal plan" must
+  filter `WHERE user_id = 1`. Now reads the real pantry deterministically.
+
 ## Outstanding / blockers
 - **Gemini API key / model**: real key set in `.env`; `GEMINI_MODEL` updated
   `gemini-2.5-flash` → `gemini-3.5-flash-lite` (old model was retired for new users).

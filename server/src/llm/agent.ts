@@ -8,10 +8,15 @@ import {executeReadOnlySql} from "../tools/executeReadOnlySql.js";
 import {getDatabaseSchema} from "../tools/getDatabaseSchema.js";
 import {addShoppingListItems} from "../tools/addShoppingListItems.js";
 
-const MAX_ITERATIONS = 8;
+const MAX_ITERATIONS = 12;
 
 const PROMPT = `You are a culinary database assistant for PostgreSQL. The full
 database schema is given below, so you do NOT need to look it up — never ask for it.
+
+The current signed-in user is user_id = 1. Whenever the user says "my" / "I have"
+(my pantry, my inventory, my shopping list, my meal plan), it refers to this user,
+so ALWAYS filter those tables with WHERE user_id = 1 (e.g. the pantry is
+SELECT ingredients FROM user_inventory WHERE user_id = 1).
 
 Rules:
 - Use ONLY read-only SELECT or WITH queries through execute_read_only_sql. Never modify data.
@@ -185,6 +190,7 @@ export async function runAssistant(userPrompt: string, history: Array<{ role: 'u
     const toolResults: Content['parts'] = await Promise.all(
       calls.map(async (call) => {
         const handler = call.name ? getTools[call.name] : undefined;
+<<<<<<< Updated upstream
 
         let output: unknown;
         if (handler) {
@@ -199,6 +205,10 @@ export async function runAssistant(userPrompt: string, history: Array<{ role: 'u
           output = {error: `This is an unknown tool - ${call.name}`};
         }
 
+=======
+        console.log(`[chat] iter ${iters}/${MAX_ITERATIONS} tool=${call.name} args=${JSON.stringify(call.args)}`);
+        const output = handler ? await handler(call.args ?? {}) : {error: `This is an unknown tool - ${call.name}`};
+>>>>>>> Stashed changes
         return {
           functionResponse: {
             id: call.id, name: call.name, response: {output}
@@ -223,5 +233,25 @@ export async function runAssistant(userPrompt: string, history: Array<{ role: 'u
     contents.push({role: 'user', parts: toolResults});
   }
 
+<<<<<<< Updated upstream
   throw new Error(`Gemini hit the max iteration limit of ${MAX_ITERATIONS}`);
+=======
+  // Out of tool-rounds: instead of throwing a raw error at the user, make one
+  // final call with NO tools so the model is forced to answer in text using
+  // whatever it has already gathered.
+  console.warn(`[chat] hit max iterations (${MAX_ITERATIONS}); forcing a final answer without tools`);
+  const final = await aiSDK.models.generateContent({
+    model,
+    contents: [
+      ...contents,
+      {role:'user', parts:[{text:
+        'You have run out of tool calls. Answer now in Markdown using only the ' +
+        'data already gathered above. If nothing matched, say so plainly and ' +
+        'suggest how to rephrase the request.'}]},
+    ],
+    config: { systemInstruction },
+  });
+  if (final.text) return final.text.trim();
+  return "I couldn't find a matching recipe for that. Try rephrasing — for example, name a single main ingredient or a calorie limit.";
+>>>>>>> Stashed changes
 }
